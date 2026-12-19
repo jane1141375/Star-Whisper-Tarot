@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="星語塔羅 StarWhisper Tarot：支援 78 張完整傳統塔羅牌、撥動洗牌、扇形抽牌與正逆位雙向對照解讀的純前端靜態占卜工具。" />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="zh_TW" />
+  <meta property="og:title" content="星語塔羅 StarWhisper Tarot｜靜謐星空互動占卜" />
+  <meta property="og:description" content="支援 78 張完整傳統塔羅牌、撥動探索與僅抽牌雙模式、正逆位雙向對照解讀與 AI 綜合提示詞匯出。" />
+  <title>星語塔羅 StarWhisper Tarot｜靜謐星空互動占卜</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d121f'/%3E%3Cpath d='M32 10l5.2 16.8L54 32l-16.8 5.2L32 54l-5.2-16.8L10 32l16.8-5.2z' fill='%23d4af37'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Noto+Sans+TC:wght@300;400;500;600&family=Noto+Serif+TC:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- 靜謐星空背景層 -->
+  <div class="starfield" aria-hidden="true">
+    <div class="stars-layer stars-sm"></div>
+    <div class="stars-layer stars-md"></div>
+    <div class="nebula-glow"></div>
+  </div>
+
+  <div class="page-shell">
+    <noscript>
+      <div class="noscript-banner" role="alert">
+        需要啟用 JavaScript 才能使用「星語塔羅 StarWhisper Tarot」的互動洗牌、抽牌與牌義解讀功能。
+      </div>
+    </noscript>
+    <!-- 頂部品牌識別 -->
+    <header class="site-header">
+      <div class="brand-emblem" aria-hidden="true">✦</div>
+      <h1 class="brand-title">
+        <span class="zh">星語塔羅</span>
+        <span class="en">StarWhisper Tarot</span>
+      </h1>
+      <p class="brand-subtitle">靜心提問 · 撥動星辰牌組 · 雙向映照正逆能量</p>
+    </header>
+
+    <main class="main-flow">
+      <!-- 一、提問與抽牌模式設定區 -->
+      <section id="setup-section" class="panel setup-panel" aria-labelledby="setup-heading">
+        <div class="section-label">
+          <span class="step-num">I</span>
+          <h2 id="setup-heading">凝神提問與節奏設定</h2>
+        </div>
+
+        <div class="question-box">
+          <label for="question-input" class="field-label">寫下你想探索的問題或處境</label>
+          <input
+            id="question-input"
+            type="text"
+            class="question-input"
+            placeholder="例如：面對眼前的抉擇，我最該看見什麼訊號？"
+            maxlength="160"
+            autocomplete="off"
+          />
+          <div class="inspiration-row">
+            <div id="inspiration-tags" class="inspiration-tags" role="group" aria-label="靈感提問標籤"></div>
+            <button type="button" id="refresh-tags-btn" class="tag-refresh-btn" title="隨機換一批靈感題目">
+              🎲 換一個
+            </button>
+          </div>
+        </div>
+
+        <div class="mode-row">
+          <div class="mode-toggle-group" role="radiogroup" aria-label="抽牌節奏模式">
+            <button type="button" class="mode-btn is-active" data-mode="explore" aria-pressed="true">
+              <span class="mode-title">✦ 撥動探索</span>
+              <span class="mode-desc">親手撥動洗牌沉澱，再從 78 張扇形牌列拖拉或點選抽牌</span>
+            </button>
+            <button type="button" class="mode-btn" data-mode="quick" aria-pressed="false">
+              <span class="mode-title">✧ 僅抽牌</span>
+              <span class="mode-desc">快速洗牌後直接展開扇形牌列，節奏俐落直覺</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="setup-footer">
+          <p class="flexibility-note">
+            不限固定張數：可先抽 <strong>1 張核心牌</strong>，或依直覺自由抽數張；抽牌後亦可同頁隨時加抽補充牌。
+          </p>
+          <div class="setup-actions">
+            <button type="button" id="start-btn" class="btn-primary">
+              <span id="start-btn-text">開始撥動洗牌</span>
+            </button>
+            <button type="button" id="reset-btn" class="btn-ghost is-hidden">重新開始占卜</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 三之一、上方留牌列（已抽出並翻開的牌卡持續保留於此） -->
+      <section id="drawn-stage-section" class="panel drawn-stage is-hidden" aria-labelledby="drawn-heading">
+        <div class="drawn-stage-header">
+          <div class="section-label">
+            <span class="step-num">✦</span>
+            <h2 id="drawn-heading">已抽出牌卡</h2>
+          </div>
+          <div class="drawn-meta">
+            <span id="drawn-count-badge" class="meta-pill">已抽 0 張</span>
+            <span id="remaining-count-badge" class="meta-pill muted">剩餘 78 張</span>
+          </div>
+        </div>
+        <div id="drawn-cards-row" class="drawn-cards-row" aria-live="polite"></div>
+      </section>
+
+      <!-- 二、核心互動區：78 張牌組洗牌與扇形拖拉抽牌（同一批 78 張 DOM 連貫過渡） -->
+      <section id="interaction-section" class="panel interaction-panel is-hidden" aria-labelledby="interaction-heading">
+        <div class="interaction-top-bar">
+          <div class="section-label">
+            <span class="step-num">II</span>
+            <h2 id="interaction-heading">洗牌與感應抽牌</h2>
+          </div>
+          <div id="fan-nav-btns" class="fan-nav-btns is-hidden">
+            <button type="button" id="fan-prev-btn" class="icon-btn" aria-label="向左撥動牌列">‹</button>
+            <span id="fan-range-label" class="fan-range-label">1 – 78</span>
+            <button type="button" id="fan-next-btn" class="icon-btn" aria-label="向右撥動牌列">›</button>
+          </div>
+        </div>
+
+        <p id="stage-instruction" class="stage-instruction">
+          在牌桌上滑動或拖曳撥散 78 張牌；每張牌會記住位置、角度與正逆位，收牌時依桌面由左至右整理
+        </p>
+
+        <!-- 拖拉抽牌目標感應區（扇形階段顯示） -->
+        <div id="draw-dropzone" class="draw-dropzone is-hidden" aria-hidden="true">
+          <span>放開即可抽出此牌 ✦</span>
+        </div>
+
+        <!-- 統一的 78 張牌卡舞台（洗牌 → 收攏 → 扇形張開皆為同一批 DOM） -->
+        <div id="deck-arena" class="deck-arena is-shuffling" tabindex="0" aria-label="78 張塔羅牌互動舞台">
+          <div id="deck-layer" class="deck-layer"></div>
+          <button type="button" id="connection-hold" class="connection-hold is-hidden" aria-label="長按牌疊建立連結">
+            <span class="hold-ring" aria-hidden="true"></span>
+            <span class="hold-label">長按牌疊 1.5 秒<br />與牌組建立連結</span>
+          </button>
+          <div id="cut-piles" class="cut-piles is-hidden" role="group" aria-label="選擇三疊切牌順序"></div>
+        </div>
+
+        <!-- 洗牌控制列 -->
+        <div id="shuffle-controls" class="shuffle-controls">
+          <div class="shuffle-aux-btns">
+            <button type="button" id="scramble-burst-btn" class="btn-secondary">✦ 大力撥散</button>
+          </div>
+          <button type="button" id="quick-finish-shuffle-btn" class="btn-primary">收攏牌疊</button>
+        </div>
+
+        <!-- 扇形瀏覽拉桿 -->
+        <div id="fan-footer" class="fan-footer is-hidden">
+          <div class="fan-scrubber-wrap">
+            <input id="fan-scrubber" type="range" min="0" max="100" value="50" class="fan-scrubber" aria-label="快速瀏覽扇形牌列位置" />
+          </div>
+        </div>
+      </section>
+
+      <!-- 三之二、下方雙向牌義解讀區 & 同頁加抽補充牌 -->
+      <section id="reading-section" class="panel reading-panel is-hidden" aria-labelledby="reading-heading">
+        <div class="reading-header">
+          <div class="section-label">
+            <span class="step-num">III</span>
+            <h2 id="reading-heading">雙向牌義解讀</h2>
+          </div>
+          <p class="dual-note">每張牌皆同時呈現「正位」與「逆位」能量對照，協助你雙向理解處境全貌</p>
+        </div>
+
+        <div id="active-question-banner" class="active-question-banner is-hidden">
+          <span class="q-label">本次占卜提問</span>
+          <p id="active-question-text" class="q-text"></p>
+        </div>
+
+        <div id="meanings-list" class="meanings-list"></div>
+
+        <!-- 同頁新增補抽 (Clarifier) -->
+        <div id="clarifier-box" class="clarifier-box">
+          <div class="clarifier-info">
+            <h3>＋ 同頁加抽補充牌（Clarifier）</h3>
+            <p>想針對某個細節再追問嗎？可直接從剩餘牌組補抽一張，牌卡與雙向解讀將接續保留於同頁。</p>
+          </div>
+          <div class="clarifier-controls">
+            <input
+              id="clarifier-input"
+              type="text"
+              class="clarifier-input"
+              placeholder="選填追問，例如：那我現在最該注意什麼？"
+              maxlength="120"
+              autocomplete="off"
+            />
+            <button type="button" id="clarifier-draw-btn" class="btn-primary">
+              ＋ 加抽補充牌
+            </button>
+          </div>
+        </div>
+
+        <!-- 一鍵複製 AI 綜合解讀提示詞 -->
+        <div id="prompt-box" class="prompt-box">
+          <div class="prompt-header">
+            <div>
+              <h3>AI 深度綜合解讀提示詞</h3>
+              <p>已自動整理你的提問、所有已抽牌卡、正逆位狀態與關鍵重點，可直接複製給 Gemini 或 ChatGPT。</p>
+            </div>
+            <button type="button" id="copy-prompt-btn" class="btn-secondary">
+              <span id="copy-btn-text">一鍵複製提示詞</span>
+            </button>
+          </div>
+          <textarea id="ai-prompt-preview" class="ai-prompt-preview" rows="8" readonly aria-label="AI 綜合解讀提示詞預覽"></textarea>
+        </div>
+
+        <p class="reading-disclaimer">
+          免責聲明：本工具僅供心靈探索、自我覺察與娛樂參考，不構成醫療、心理諮商、法律或投資財務建議；如有身心困擾請洽專業人員。
+        </p>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p>星語塔羅 StarWhisper Tarot · 純前端靜態占卜工具（不上傳任何使用者輸入；字型由 Google Fonts 載入）</p>
+      <p class="footer-disclaimer">本工具僅供心靈探索、自我覺察與娛樂參考，不構成醫療、心理諮商、法律或投資財務建議；如有身心困擾請洽專業人員。</p>
+    </footer>
+  </div>
+
+  <script defer src="tarot-data.js"></script>
+  <script defer src="app.js"></script>
+</body>
+</html>
