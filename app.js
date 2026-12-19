@@ -1883,6 +1883,38 @@
     },
   };
 
+function formatCardImageryLines(card) {
+    const imagery = card?.imagery;
+    if (!imagery) return [];
+
+    const lines = [];
+    const sceneRaw = String(imagery.scene || '').replace(/\s+/g, ' ').trim();
+    if (sceneRaw) {
+      const sceneShort = sceneRaw.length > 72 ? `${sceneRaw.slice(0, 72)}…` : sceneRaw;
+      lines.push(`  畫面解析：${sceneShort}`);
+    }
+
+    const symbolsArr = Array.isArray(imagery.symbols) ? imagery.symbols : [];
+    if (symbolsArr.length) {
+      const symbolsShort = symbolsArr
+        .slice(0, 3)
+        .map((pair) => {
+          const sym = String(pair?.[0] || '').trim();
+          const desc = String(pair?.[1] || '').trim();
+          if (sym && desc) return `${sym}（${desc}）`;
+          return sym || desc;
+        })
+        .filter(Boolean)
+        .join('；');
+
+      if (symbolsShort) {
+        lines.push(`  重點象徵：${symbolsShort}`);
+      }
+    }
+
+    return lines;
+  }
+
   function updatePromptPreview() {
     if (!state.drawnCards.length) {
       el.aiPromptPreview.value = '';
@@ -1898,9 +1930,12 @@
         const posLabel = isReversed ? '逆位' : '正位';
         const keywords = (card?.keywords || []).slice(0, 3).join('、') || '無';
         const summary = card?.summary || '';
+        const imageryLines = formatCardImageryLines(card);
+
         const parts = [
           `- ${roleLabel || '抽牌'}｜${card?.name || ''}（${posLabel}）｜關鍵字：${keywords}`,
           summary ? `  簡述：${summary}` : null,
+          ...imageryLines,
           followUp ? `  追問：${followUp}` : null,
         ];
         return parts.filter(Boolean).join('\n');
@@ -1919,7 +1954,7 @@
       '注意：不講宿命論；若問題涉及醫療、法律、財務或心理危機，請提醒找專業人員。',
     ].join('\n');
   }
-
+  
   function initCopyPromptListener() {
     if (el.promptTemplateBtns && el.promptTemplateBtns.length) {
       el.promptTemplateBtns.forEach((btn) => {
