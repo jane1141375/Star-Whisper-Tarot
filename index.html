@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -9,12 +10,19 @@
   <meta property="og:title" content="星語塔羅 StarWhisper Tarot｜靜謐星空互動占卜" />
   <meta property="og:description" content="支援 78 張完整傳統塔羅牌、撥動探索與僅抽牌雙模式、正逆位雙向對照解讀與 AI 綜合提示詞匯出。" />
   <title>星語塔羅 StarWhisper Tarot｜靜謐星空互動占卜</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d121f'/%3E%3Cpath d='M32 10l5.2 16.8L54 32l-16.8 5.2L32 54l-5.2-16.8L10 32l16.8-5.2z' fill='%23d4af37'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d121f'/%3E%3Cpath d='M32 10l5.2 16.8L54 32l-16.8 5.2L32 54l-5.2-16.8L10 32l16.8-5.2z' fill='%23d4af37'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Noto+Sans+TC:wght@300;400;500;600&family=Noto+Serif+TC:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Noto+Sans+TC:wght@300;400;500;600&family=Noto+Serif+TC:wght@400;600;700&display=swap"
+    rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  <script src="tarot-data.js"></script>
+  <script src="app-vue.js"></script>
 </head>
+
 <body>
   <!-- 靜謐星空背景層 -->
   <div class="starfield" aria-hidden="true">
@@ -49,14 +57,8 @@
 
         <div class="question-box">
           <label for="question-input" class="field-label">寫下你想探索的問題或處境</label>
-          <input
-            id="question-input"
-            type="text"
-            class="question-input"
-            placeholder="例如：面對眼前的抉擇，我最該看見什麼訊號？"
-            maxlength="160"
-            autocomplete="off"
-          />
+          <input id="question-input" type="text" class="question-input" placeholder="例如：面對眼前的抉擇，我最該看見什麼訊號？"
+            maxlength="160" autocomplete="off" />
           <div class="inspiration-row">
             <div id="inspiration-tags" class="inspiration-tags" role="group" aria-label="靈感提問標籤"></div>
             <button type="button" id="refresh-tags-btn" class="tag-refresh-btn" title="隨機換一批靈感題目">
@@ -161,7 +163,8 @@
         <!-- 扇形瀏覽拉桿 -->
         <div id="fan-footer" class="fan-footer is-hidden">
           <div class="fan-scrubber-wrap">
-            <input id="fan-scrubber" type="range" min="0" max="100" value="50" class="fan-scrubber" aria-label="快速瀏覽扇形牌列位置" />
+            <input id="fan-scrubber" type="range" min="0" max="100" value="50" class="fan-scrubber"
+              aria-label="快速瀏覽扇形牌列位置" />
           </div>
         </div>
       </section>
@@ -202,14 +205,8 @@
             <p>想針對某個細節再追問嗎？可直接從剩餘牌組補抽一張，牌卡與雙向解讀將接續保留於同頁。</p>
           </div>
           <div class="clarifier-controls">
-            <input
-              id="clarifier-input"
-              type="text"
-              class="clarifier-input"
-              placeholder="選填追問，例如：那我現在最該注意什麼？"
-              maxlength="120"
-              autocomplete="off"
-            />
+            <input id="clarifier-input" type="text" class="clarifier-input" placeholder="選填追問，例如：那我現在最該注意什麼？"
+              maxlength="120" autocomplete="off" />
             <button type="button" id="clarifier-draw-btn" class="btn-primary">
               ＋ 加抽補充牌
             </button>
@@ -228,11 +225,13 @@
             </button>
           </div>
           <div class="prompt-templates" role="group" aria-label="AI 提示詞風格模板">
-            <button type="button" class="prompt-tpl-btn is-active" data-template="direct" aria-pressed="true">精簡直白</button>
+            <button type="button" class="prompt-tpl-btn is-active" data-template="direct"
+              aria-pressed="true">精簡直白</button>
             <button type="button" class="prompt-tpl-btn" data-template="gentle" aria-pressed="false">溫柔療癒</button>
             <button type="button" class="prompt-tpl-btn" data-template="sharp" aria-pressed="false">犀利決策</button>
           </div>
-          <textarea id="ai-prompt-preview" class="ai-prompt-preview" rows="8" readonly aria-label="AI 綜合解讀提示詞預覽"></textarea>
+          <textarea id="ai-prompt-preview" class="ai-prompt-preview" rows="8" readonly
+            aria-label="AI 綜合解讀提示詞預覽"></textarea>
         </div>
 
         <p class="reading-disclaimer">
@@ -248,7 +247,8 @@
   </div>
 
   <!-- 牌面放大細看 Modal (Lightbox) -->
-  <div id="card-zoom-modal" class="card-zoom-modal is-hidden" role="dialog" aria-modal="true" aria-labelledby="zoom-modal-title">
+  <div id="card-zoom-modal" class="card-zoom-modal is-hidden" role="dialog" aria-modal="true"
+    aria-labelledby="zoom-modal-title">
     <div class="card-zoom-backdrop" data-close-zoom="true"></div>
     <div class="card-zoom-dialog">
       <button type="button" id="zoom-close-btn" class="zoom-close-btn" aria-label="關閉放大檢視">✕</button>
@@ -266,4 +266,5 @@
   <script defer src="tarot-data.js"></script>
   <script defer src="app.js"></script>
 </body>
+
 </html>
