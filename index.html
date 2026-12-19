@@ -126,7 +126,16 @@
 
         <!-- 拖拉抽牌目標感應區（扇形階段顯示） -->
         <div id="draw-dropzone" class="draw-dropzone is-hidden" aria-hidden="true">
-          <span>放開即可抽出此牌 ✦</span>
+          <span>放開即可預選此牌 ✦</span>
+        </div>
+
+        <!-- 抽牌前輕量確認列（半升起預選時顯示） -->
+        <div id="fan-confirm-bar" class="fan-confirm-bar is-hidden" role="region" aria-label="確認抽牌">
+          <span id="fan-confirm-text" class="fan-confirm-text">已半升起第 1 張牌，確定要抽出翻開嗎？</span>
+          <div class="fan-confirm-actions">
+            <button type="button" id="fan-confirm-draw-btn" class="btn-primary btn-sm">確認抽出翻開</button>
+            <button type="button" id="fan-cancel-draw-btn" class="btn-ghost btn-sm">放回牌列</button>
+          </div>
         </div>
 
         <!-- 統一的 78 張牌卡舞台（洗牌 → 收攏 → 扇形張開皆為同一批 DOM） -->
@@ -143,6 +152,8 @@
         <div id="shuffle-controls" class="shuffle-controls">
           <div class="shuffle-aux-btns">
             <button type="button" id="scramble-burst-btn" class="btn-secondary">✦ 大力撥散</button>
+            <button type="button" id="riffle-shuffle-btn" class="btn-secondary">⇄ 交錯洗牌</button>
+            <button type="button" id="partial-flip-btn" class="btn-secondary">↻ 局部翻面</button>
           </div>
           <button type="button" id="quick-finish-shuffle-btn" class="btn-primary">收攏牌疊</button>
         </div>
@@ -169,6 +180,18 @@
           <span class="q-label">本次占卜提問</span>
           <p id="active-question-text" class="q-text"></p>
         </div>
+
+        <!-- 本次儀式摘要 -->
+        <div id="ritual-summary-card" class="ritual-summary-card is-hidden" aria-label="本次儀式摘要"></div>
+
+        <!-- 切牌底牌參考（可收合，不影響剩餘牌組抽牌） -->
+        <details id="bottom-deck-card" class="bottom-deck-card is-hidden">
+          <summary class="bottom-deck-summary">
+            <span>底牌參考（Bottom of Deck）</span>
+            <span id="bottom-deck-summary-label" class="bottom-deck-label"></span>
+          </summary>
+          <div id="bottom-deck-body" class="bottom-deck-body"></div>
+        </details>
 
         <div id="meanings-list" class="meanings-list"></div>
 
@@ -198,11 +221,16 @@
           <div class="prompt-header">
             <div>
               <h3>AI 深度綜合解讀提示詞</h3>
-              <p>已自動整理你的提問、所有已抽牌卡、正逆位狀態與關鍵重點，可直接複製給 Gemini 或 ChatGPT。</p>
+              <p>切換風格模板即可即時更新精簡提示詞，直接複製給 Gemini 或 ChatGPT。</p>
             </div>
             <button type="button" id="copy-prompt-btn" class="btn-secondary">
               <span id="copy-btn-text">一鍵複製提示詞</span>
             </button>
+          </div>
+          <div class="prompt-templates" role="group" aria-label="AI 提示詞風格模板">
+            <button type="button" class="prompt-tpl-btn is-active" data-template="direct" aria-pressed="true">精簡直白</button>
+            <button type="button" class="prompt-tpl-btn" data-template="gentle" aria-pressed="false">溫柔療癒</button>
+            <button type="button" class="prompt-tpl-btn" data-template="sharp" aria-pressed="false">犀利決策</button>
           </div>
           <textarea id="ai-prompt-preview" class="ai-prompt-preview" rows="8" readonly aria-label="AI 綜合解讀提示詞預覽"></textarea>
         </div>
@@ -217,6 +245,22 @@
       <p>星語塔羅 StarWhisper Tarot · 純前端靜態占卜工具（不上傳任何使用者輸入；字型由 Google Fonts 載入）</p>
       <p class="footer-disclaimer">本工具僅供心靈探索、自我覺察與娛樂參考，不構成醫療、心理諮商、法律或投資財務建議；如有身心困擾請洽專業人員。</p>
     </footer>
+  </div>
+
+  <!-- 牌面放大細看 Modal (Lightbox) -->
+  <div id="card-zoom-modal" class="card-zoom-modal is-hidden" role="dialog" aria-modal="true" aria-labelledby="zoom-modal-title">
+    <div class="card-zoom-backdrop" data-close-zoom="true"></div>
+    <div class="card-zoom-dialog">
+      <button type="button" id="zoom-close-btn" class="zoom-close-btn" aria-label="關閉放大檢視">✕</button>
+      <div id="zoom-card-stage" class="zoom-card-stage"></div>
+      <div class="zoom-card-meta">
+        <h3 id="zoom-modal-title" class="zoom-card-title"></h3>
+        <div class="zoom-card-badges">
+          <span id="zoom-orientation-pill" class="orientation-pill upright">正位</span>
+          <span id="zoom-cut-label" class="zoom-cut-label"></span>
+        </div>
+      </div>
+    </div>
   </div>
 
   <script defer src="tarot-data.js"></script>

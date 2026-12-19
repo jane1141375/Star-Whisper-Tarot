@@ -33,6 +33,15 @@
     currentInspirationSet: [],
     fanCenterIndex: 38.5,
     hoveredCardId: null,
+    pendingCardId: null,
+    promptTemplate: 'direct', // 'direct' | 'gentle' | 'sharp'
+    ritualTrace: {
+      stirPercent: 0,
+      riffleCount: 0,
+      partialFlipCount: 0,
+      cutPointsText: '',
+      cutOrderText: '未切牌（直接展開）',
+    },
     isDrawingLock: false,
   };
 
@@ -57,6 +66,8 @@
     deckLayer: document.getElementById('deck-layer'),
     shuffleControls: document.getElementById('shuffle-controls'),
     scrambleBurstBtn: document.getElementById('scramble-burst-btn'),
+    riffleShuffleBtn: document.getElementById('riffle-shuffle-btn'),
+    partialFlipBtn: document.getElementById('partial-flip-btn'),
     quickFinishShuffleBtn: document.getElementById('quick-finish-shuffle-btn'),
     connectionHold: document.getElementById('connection-hold'),
     cutPiles: document.getElementById('cut-piles'),
@@ -68,18 +79,34 @@
     fanFooter: document.getElementById('fan-footer'),
     fanScrubber: document.getElementById('fan-scrubber'),
     drawDropzone: document.getElementById('draw-dropzone'),
+    fanConfirmBar: document.getElementById('fan-confirm-bar'),
+    fanConfirmText: document.getElementById('fan-confirm-text'),
+    fanConfirmDrawBtn: document.getElementById('fan-confirm-draw-btn'),
+    fanCancelDrawBtn: document.getElementById('fan-cancel-draw-btn'),
 
     readingSection: document.getElementById('reading-section'),
     activeQuestionBanner: document.getElementById('active-question-banner'),
     activeQuestionText: document.getElementById('active-question-text'),
+    ritualSummaryCard: document.getElementById('ritual-summary-card'),
+    bottomDeckCard: document.getElementById('bottom-deck-card'),
+    bottomDeckSummaryLabel: document.getElementById('bottom-deck-summary-label'),
+    bottomDeckBody: document.getElementById('bottom-deck-body'),
     meaningsList: document.getElementById('meanings-list'),
 
     clarifierInput: document.getElementById('clarifier-input'),
     clarifierDrawBtn: document.getElementById('clarifier-draw-btn'),
 
+    promptTemplateBtns: document.querySelectorAll('.prompt-tpl-btn'),
     aiPromptPreview: document.getElementById('ai-prompt-preview'),
     copyPromptBtn: document.getElementById('copy-prompt-btn'),
     copyBtnText: document.getElementById('copy-btn-text'),
+
+    cardZoomModal: document.getElementById('card-zoom-modal'),
+    zoomCloseBtn: document.getElementById('zoom-close-btn'),
+    zoomCardStage: document.getElementById('zoom-card-stage'),
+    zoomModalTitle: document.getElementById('zoom-modal-title'),
+    zoomOrientationPill: document.getElementById('zoom-orientation-pill'),
+    zoomCutLabel: document.getElementById('zoom-cut-label'),
   };
 
   // 動態建立的儀式輔助節點（洗牌能量條、連結聚焦層、切牌順序條）
@@ -327,7 +354,16 @@
     stopConnectionCharge();
     deckItems.length = 0;
     el.deckLayer.innerHTML = '';
+    state.shuffleStirScore = 0;
     state.hoveredCardId = null;
+    state.pendingCardId = null;
+    state.ritualTrace = {
+      stirPercent: 0,
+      riffleCount: 0,
+      partialFlipCount: 0,
+      cutPointsText: '',
+      cutOrderText: state.mode === 'explore' ? '未切牌（直接展開）' : '快速展開模式',
+    };
 
     state.question = el.questionInput.value.trim();
     state.remainingDeck = state.mode === 'explore' ? FULL_DECK.slice() : fisherYatesShuffle(FULL_DECK);
@@ -335,6 +371,12 @@
     state.drawnCards = [];
     el.drawnCardsRow.innerHTML = '';
     el.meaningsList.innerHTML = '';
+    if (el.fanConfirmBar) el.fanConfirmBar.classList.add('is-hidden');
+    if (el.ritualSummaryCard) el.ritualSummaryCard.classList.add('is-hidden');
+    if (el.bottomDeckCard) {
+      el.bottomDeckCard.classList.add('is-hidden');
+      el.bottomDeckCard.open = false;
+    }
     el.drawnStageSection.classList.add('is-hidden');
     el.readingSection.classList.add('is-hidden');
     el.resetBtn.classList.remove('is-hidden');
@@ -363,7 +405,21 @@
     state.cardStates.clear();
     state.shuffleStirScore = 0;
     state.hoveredCardId = null;
+    state.pendingCardId = null;
+    state.ritualTrace = {
+      stirPercent: 0,
+      riffleCount: 0,
+      partialFlipCount: 0,
+      cutPointsText: '',
+      cutOrderText: '未切牌（直接展開）',
+    };
     stopShufflePhysics();
+    if (el.fanConfirmBar) el.fanConfirmBar.classList.add('is-hidden');
+    if (el.ritualSummaryCard) el.ritualSummaryCard.classList.add('is-hidden');
+    if (el.bottomDeckCard) {
+      el.bottomDeckCard.classList.add('is-hidden');
+      el.bottomDeckCard.open = false;
+    }
 
     el.connectionHold.classList.remove('is-holding');
     el.connectionHold.classList.add('is-hidden');
@@ -424,6 +480,7 @@
     state.shuffleStirScore = clamp(state.shuffleStirScore + amount, 0, 100);
     if (!shuffleMeterFill || !shuffleMeterText) return;
     const pct = Math.round(state.shuffleStirScore);
+    state.ritualTrace.stirPercent = pct;
     shuffleMeterFill.style.width = `${pct}%`;
     if (pct >= 100) {
       shuffleMeterText.textContent = '能量已充分交融 · 可收牌';
@@ -461,7 +518,8 @@
       x: Number(item.x.toFixed(1)),
       y: Number(item.y.toFixed(1)),
       angle: Number(item.angle.toFixed(1)),
-      isReversed: item.isReversed,
+      isReversed: Boolean(item.isReversed),
+      cutIndex: item.cutIndex ?? null,
       at: Date.now(),
     });
   }
@@ -643,21 +701,104 @@
   function scrambleBurst() {
     gatherMode = null;
     const { halfW, halfH, centerY } = getArenaBounds();
+    const order = fisherYatesShuffle(deckItems.map((_, idx) => idx));
 
     deckItems.forEach((item, idx) => {
-      const progress = (idx + 0.5) / deckItems.length;
-      const spiralAngle = idx * 2.399963229728653;
-      const radius = Math.sqrt(progress);
-      const targetX = Math.cos(spiralAngle) * halfW * radius;
-      const targetY = centerY + Math.sin(spiralAngle) * halfH * radius;
-      item.vx += (targetX - item.x) * 0.14;
-      item.vy += (targetY - item.y) * 0.14;
-      recordCardHistory(item, '撥動洗牌');
+      const targetX = (Math.random() - 0.5) * 2 * halfW;
+      const targetY = centerY + (Math.random() - 0.5) * 2 * halfH;
+      item.vx += (targetX - item.x) * 0.28 + (Math.random() - 0.5) * 18;
+      item.vy += (targetY - item.y) * 0.28 + (Math.random() - 0.5) * 16;
+      item.vAngle += (Math.random() - 0.5) * 32 + (Math.random() < 0.3 ? 18 : 0);
+      item.z = order[idx] + 1;
       syncCardOrientation(item);
       applyScrambleTransform(item);
+      recordCardHistory(item, '大力撥散', true);
     });
 
     addShuffleStir(28);
+  }
+
+  function riffleShuffleDeck() {
+    if (state.phase !== 'shuffling' || gatherMode || deckItems.length < 2) return;
+    const { halfW, centerY } = getArenaBounds();
+    const mid = Math.ceil(deckItems.length / 2);
+    const leftHalf = deckItems.slice(0, mid);
+    const rightHalf = deckItems.slice(mid);
+
+    // 1. 先將左右兩半明顯拉開分疊，呈現左右分堆的視覺
+    const spreadX = Math.min(165, halfW * 0.68);
+    leftHalf.forEach((item, i) => {
+      item.vx += (-spreadX - item.x) * 0.36;
+      item.vy += (centerY + (i - mid / 2) * 1.8 - item.y) * 0.28;
+      item.vAngle += -14 * 0.12;
+      item.z = i + 1;
+    });
+    rightHalf.forEach((item, i) => {
+      item.vx += (spreadX - item.x) * 0.36;
+      item.vy += (centerY + (i - rightHalf.length / 2) * 1.8 - item.y) * 0.28;
+      item.vAngle += 14 * 0.12;
+      item.z = i + 1;
+    });
+
+    // 2. 實際重組 deckItems 與 remainingDeck 為左右穿插順序
+    const interleaved = [];
+    const maxLen = Math.max(leftHalf.length, rightHalf.length);
+    for (let i = 0; i < maxLen; i++) {
+      if (leftHalf[i]) interleaved.push(leftHalf[i]);
+      if (rightHalf[i]) interleaved.push(rightHalf[i]);
+    }
+
+    deckItems.length = 0;
+    state.remainingDeck = [];
+    interleaved.forEach((item, idx) => {
+      item.z = idx + 1;
+      item.shuffleZ = idx + 1;
+      deckItems.push(item);
+      state.remainingDeck.push(item.card);
+      const numEl = item.el.querySelector('.num');
+      if (numEl) numEl.textContent = String(idx + 1);
+      el.deckLayer.appendChild(item.el);
+    });
+
+    // 3. 分批交錯飛回中央合牌，讓左右穿插的位移過程清楚可見
+    setTimeout(() => {
+      if (state.phase !== 'shuffling' || gatherMode) return;
+      interleaved.forEach((item, idx) => {
+        const waveDelay = Math.floor(idx / 4) * 14;
+        setTimeout(() => {
+          if (state.phase !== 'shuffling' || gatherMode) return;
+          const sideOffset = idx % 2 === 0 ? -18 : 18;
+          item.vx += (sideOffset - item.x) * 0.34;
+          item.vy += (centerY + (idx - interleaved.length / 2) * 0.35 - item.y) * 0.3;
+          item.vAngle += (idx % 2 === 0 ? 1 : -1) * 4;
+          syncCardOrientation(item);
+          recordCardHistory(item, '交錯洗牌', true);
+        }, waveDelay);
+      });
+    }, 260);
+
+    state.ritualTrace.riffleCount += 1;
+    addShuffleStir(18);
+  }
+
+  function partialFlipMiddle() {
+    if (state.phase !== 'shuffling' || gatherMode || deckItems.length < 3) return;
+    const len = deckItems.length;
+    const start = Math.floor(len / 3);
+    const end = Math.floor((len * 2) / 3);
+
+    for (let i = start; i < end; i++) {
+      const item = deckItems[i];
+      if (!item) continue;
+      item.angle = Number((item.angle + 180).toFixed(1));
+      item.vAngle += (i % 2 === 0 ? 1 : -1) * 14;
+      syncCardOrientation(item);
+      applyScrambleTransform(item);
+      recordCardHistory(item, '局部翻面', true);
+    }
+
+    state.ritualTrace.partialFlipCount += 1;
+    addShuffleStir(12);
   }
 
   function enterShuffleStage() {
@@ -676,6 +817,8 @@
     el.cutPiles.classList.add('is-hidden');
     el.cutPiles.innerHTML = '';
     el.scrambleBurstBtn.disabled = false;
+    if (el.riffleShuffleBtn) el.riffleShuffleBtn.disabled = false;
+    if (el.partialFlipBtn) el.partialFlipBtn.disabled = false;
     el.quickFinishShuffleBtn.disabled = false;
     el.fanNavBtns.classList.add('is-hidden');
     el.drawDropzone.classList.add('is-hidden');
@@ -768,6 +911,8 @@
     gatherMode = 'pile';
     el.shuffleControls.classList.add('is-hidden');
     el.scrambleBurstBtn.disabled = true;
+    if (el.riffleShuffleBtn) el.riffleShuffleBtn.disabled = true;
+    if (el.partialFlipBtn) el.partialFlipBtn.disabled = true;
     el.quickFinishShuffleBtn.disabled = true;
     el.stageInstruction.textContent = '牌疊正由左至右收攏整理，接著請長按牌疊建立連結';
   }
@@ -876,7 +1021,11 @@
       deckItems.slice(pileSize * 2),
     ];
     const selectedOrder = [];
-    cutOrderBar.textContent = '尚未選擇切牌順序（點選三疊決定重組次序）';
+    const cutPoint1 = pileSize;
+    const cutPoint2 = Math.min(deckItems.length, pileSize * 2);
+    const cutPointsText = `第 ${cutPoint1} 張、第 ${cutPoint2} 張處切開`;
+    state.ritualTrace.cutPointsText = cutPointsText;
+    cutOrderBar.textContent = `切點：${cutPointsText} ｜ 請點選三疊決定重組次序`;
     skipCutBtn.disabled = false;
 
     el.cutPiles.innerHTML = '';
@@ -893,9 +1042,11 @@
         button.disabled = true;
         button.classList.add('is-selected');
         button.querySelector('.cut-pile-label').textContent = `第 ${selectedOrder.length} 疊`;
-        cutOrderBar.textContent = `重組順序：${selectedOrder.map((i) => labels[i]).join(' → ')}`;
+        const orderText = selectedOrder.map((i) => labels[i]).join(' → ');
+        cutOrderBar.textContent = `切點：${cutPointsText} ｜ 重組順序：${orderText}`;
 
         if (selectedOrder.length === groups.length) {
+          state.ritualTrace.cutOrderText = orderText;
           skipCutBtn.disabled = true;
           const reorderedItems = [];
           const pileOffsets = new Map(selectedOrder.map((pileIndex) => [pileIndex, 0]));
@@ -978,6 +1129,12 @@
     el.deckArena.addEventListener('pointercancel', endShuffleDrag);
 
     el.scrambleBurstBtn.addEventListener('click', () => scrambleBurst());
+    if (el.riffleShuffleBtn) {
+      el.riffleShuffleBtn.addEventListener('click', riffleShuffleDeck);
+    }
+    if (el.partialFlipBtn) {
+      el.partialFlipBtn.addEventListener('click', partialFlipMiddle);
+    }
     el.quickFinishShuffleBtn.addEventListener('click', gatherAndFinishShuffle);
 
     el.connectionHold.addEventListener('pointerdown', (event) => {
@@ -1106,16 +1263,19 @@
       maxVisible = Math.max(maxVisible, i + 1);
 
       const isHovered = state.hoveredCardId === item.card.id;
-      cardEl.classList.toggle('is-hovered', isHovered);
+      const isPending = state.pendingCardId === item.card.id;
+      cardEl.classList.toggle('is-hovered', isHovered && !isPending);
+      cardEl.classList.toggle('is-pending', isPending);
 
       const angle = offset * angleStep;
-      const arcDrop = Math.pow(absOffset, 1.55) * 0.85 - (isHovered ? 12 : 0);
+      const liftY = isPending ? 36 : isHovered ? 12 : 0;
+      const arcDrop = Math.pow(absOffset, 1.55) * 0.85 - liftY;
       const opacity = absOffset > 14 ? clamp(1 - (absOffset - 14) / 4, 0, 1) : 1;
 
       cardEl.style.opacity = String(opacity);
       cardEl.style.pointerEvents = 'auto';
-      cardEl.style.zIndex = isHovered ? '160' : String(100 - Math.round(absOffset));
-      cardEl.style.transform = `translate3d(0px, ${arcDrop.toFixed(1)}px, 0) rotate(${angle.toFixed(2)}deg)`;
+      cardEl.style.zIndex = isPending ? '220' : isHovered ? '160' : String(100 - Math.round(absOffset));
+      cardEl.style.transform = `translate3d(0px, ${arcDrop.toFixed(1)}px, 0) rotate(${angle.toFixed(2)}deg)${isPending ? ' scale(1.06)' : ''}`;
     }
 
     if (minVisible <= maxVisible) {
@@ -1131,6 +1291,36 @@
     }
     const pct = (state.fanCenterIndex / (total - 1)) * 100;
     el.fanScrubber.value = String(Math.round(pct));
+  }
+
+  function selectPendingCard(cardId) {
+    if (state.isDrawingLock || state.phase !== 'fanning') return;
+    if (state.pendingCardId === cardId) {
+      confirmPendingDraw();
+      return;
+    }
+    const foundIndex = deckItems.findIndex((item) => item.card?.id === cardId);
+    if (foundIndex === -1) return;
+    state.pendingCardId = cardId;
+    if (el.fanConfirmText) {
+      el.fanConfirmText.textContent = `已半升起第 ${foundIndex + 1} 張牌，確定要抽出翻開嗎？`;
+    }
+    if (el.fanConfirmBar) el.fanConfirmBar.classList.remove('is-hidden');
+    updateFanTransforms();
+  }
+
+  function cancelPendingDraw() {
+    state.pendingCardId = null;
+    if (el.fanConfirmBar) el.fanConfirmBar.classList.add('is-hidden');
+    if (state.phase === 'fanning') updateFanTransforms();
+  }
+
+  function confirmPendingDraw() {
+    const cardId = state.pendingCardId;
+    if (!cardId) return;
+    state.pendingCardId = null;
+    if (el.fanConfirmBar) el.fanConfirmBar.classList.add('is-hidden');
+    drawSpecificCard(cardId);
   }
 
   function initFanListeners() {
@@ -1211,7 +1401,7 @@
       if (mode === 'draw-drag' && targetCard) {
         targetCard.classList.remove('is-dragging');
         if (lastDy < -68) {
-          drawSpecificCard(targetCard.dataset.cardId);
+          selectPendingCard(targetCard.dataset.cardId);
         } else {
           updateFanTransforms();
         }
@@ -1219,7 +1409,7 @@
       }
 
       if (!mode && totalDist < 8 && targetCard) {
-        drawSpecificCard(targetCard.dataset.cardId);
+        selectPendingCard(targetCard.dataset.cardId);
       }
     };
 
@@ -1261,6 +1451,13 @@
       state.fanCenterIndex = (Number(el.fanScrubber.value) / 100) * (total - 1);
       updateFanTransforms();
     });
+
+    if (el.fanConfirmDrawBtn) {
+      el.fanConfirmDrawBtn.addEventListener('click', confirmPendingDraw);
+    }
+    if (el.fanCancelDrawBtn) {
+      el.fanCancelDrawBtn.addEventListener('click', cancelPendingDraw);
+    }
   }
 
   // =========================================================================
@@ -1295,6 +1492,7 @@
       followUp,
       cutIndex: cardState.cutIndex,
       cutOrientationLabel: cardState.cutOrientationLabel,
+      history: Array.isArray(cardState.history) ? cardState.history.slice() : [],
     };
     state.drawnCards.push(entry);
 
@@ -1304,6 +1502,8 @@
     appendDrawnCardSlot(entry, orderNum - 1);
     appendMeaningCard(entry, orderNum - 1);
     updateCounts();
+    updateRitualSummary();
+    updateBottomDeckCard();
     updatePromptPreview();
 
     const itemIdx = deckItems.findIndex((item) => item.card.id === cardId);
@@ -1376,6 +1576,15 @@
         <span class="role-label">${escapeHtml(roleLabel)}</span>
       </div>
     `;
+
+    const flipWrap = slot.querySelector('.card-flip-wrap');
+    if (flipWrap) {
+      flipWrap.title = '點擊放大細看牌面';
+      flipWrap.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openCardZoomModal(entry);
+      });
+    }
 
     slot.addEventListener('click', () => {
       const target = document.getElementById(`meaning-${index}`);
@@ -1527,11 +1736,33 @@
               <p>${escapeHtml(card.reversed?.meaning || '')}</p>
             </div>
           </div>
+
+          ${
+            Array.isArray(entry.history) && entry.history.length
+              ? `<details class="card-history-details">
+                  <summary>移動與正逆紀錄（共 ${entry.history.length} 筆軌跡）</summary>
+                  <ol class="card-history-list">
+                    ${entry.history
+                      .map((h) => {
+                        const ori = h.isReversed ? '逆位' : '正位';
+                        const cutText = h.cutIndex ? ` · 第 ${h.cutIndex} 張` : '';
+                        return `<li><strong>${escapeHtml(h.action || '狀態更新')}</strong>｜(${h.x}, ${h.y}) · 角度 ${h.angle}° · ${ori}${cutText}</li>`;
+                      })
+                      .join('')}
+                  </ol>
+                </details>`
+              : ''
+          }
         </div>
       </div>
     `;
 
     el.meaningsList.appendChild(article);
+    const visualCard = article.querySelector('.meaning-visual-card');
+    if (visualCard) {
+      visualCard.title = '點擊放大細看牌面';
+      visualCard.addEventListener('click', () => openCardZoomModal(entry));
+    }
     const cardFace = article.querySelector('.meaning-visual-card .card-face');
     const cardFaceArt = article.querySelector('.meaning-visual-card .card-face-art');
     if (cardFace && cardFaceArt) {
@@ -1557,61 +1788,153 @@
   }
 
   // =========================================================================
-  // 四、AI 綜合解讀提示詞生成與一鍵複製
+  // 三之二、本次儀式摘要 & 切牌底牌（Bottom of Deck）
   // =========================================================================
+  function updateRitualSummary() {
+    if (!el.ritualSummaryCard || !state.drawnCards.length) return;
+    const totalDrawn = state.drawnCards.length;
+    const uprightCount = state.drawnCards.filter((d) => !d.isReversed).length;
+    const reversedCount = totalDrawn - uprightCount;
+    const stirText = state.mode === 'explore'
+      ? `${state.ritualTrace.stirPercent}%（交錯 ${state.ritualTrace.riffleCount} 次 · 翻面 ${state.ritualTrace.partialFlipCount} 次）`
+      : '快速展開';
+    const cutText = state.ritualTrace.cutPointsText
+      ? `${state.ritualTrace.cutOrderText}（${state.ritualTrace.cutPointsText}）`
+      : state.ritualTrace.cutOrderText;
+
+    el.ritualSummaryCard.innerHTML = `
+      <div class="ritual-summary-item">
+        <span class="rs-label">洗牌擾動度</span>
+        <span class="rs-value">${escapeHtml(stirText)}</span>
+      </div>
+      <div class="ritual-summary-item">
+        <span class="rs-label">切牌順序</span>
+        <span class="rs-value">${escapeHtml(cutText)}</span>
+      </div>
+      <div class="ritual-summary-item">
+        <span class="rs-label">正逆位比例</span>
+        <span class="rs-value">正 ${uprightCount} ／ 逆 ${reversedCount}</span>
+      </div>
+    `;
+    el.ritualSummaryCard.classList.remove('is-hidden');
+  }
+
+  function updateBottomDeckCard() {
+    if (!el.bottomDeckCard || !el.bottomDeckBody || !el.bottomDeckSummaryLabel) return;
+    const bottomCard = state.remainingDeck[state.remainingDeck.length - 1];
+    if (!bottomCard) {
+      el.bottomDeckCard.classList.add('is-hidden');
+      return;
+    }
+
+    const bottomState = state.cardStates.get(bottomCard.id);
+    const isReversed = Boolean(bottomState?.isReversed);
+    const posText = isReversed ? '逆位' : '正位';
+    const keywords = (bottomCard.keywords || []).slice(0, 3).join(' · ');
+
+    el.bottomDeckSummaryLabel.textContent = `${bottomCard.name || ''}（${posText}）`;
+    el.bottomDeckBody.innerHTML = `
+      <div class="bottom-deck-visual">
+        <div class="card-face ${isReversed ? 'is-reversed' : ''}">
+          <div class="card-face-art">
+            <div class="card-overlay-top"><span class="card-roman">${escapeHtml(bottomCard.roman || '')}</span></div>
+            <div class="card-fallback-emblem">${getSuitSvg(bottomCard.suit)}</div>
+            <div class="card-overlay-bottom">
+              <span class="card-name-zh">${escapeHtml(bottomCard.name || '')}</span>
+              <span class="card-name-en">${escapeHtml(bottomCard.nameEn || '')}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="bottom-deck-info">
+        <div class="bottom-deck-title">
+          <strong>${escapeHtml(bottomCard.name || '')}</strong>
+          <span class="orientation-pill ${isReversed ? 'reversed' : 'upright'}">${posText}</span>
+        </div>
+        ${keywords ? `<p class="bottom-deck-keywords">${escapeHtml(keywords)}</p>` : ''}
+        <p class="bottom-deck-summary-text">${escapeHtml(bottomCard.summary || '')}</p>
+        <p class="bottom-deck-note">僅作牌組底層背景能量參考，不會從剩餘牌組移除。</p>
+      </div>
+    `;
+
+    el.bottomDeckCard.classList.remove('is-hidden');
+    const cardFace = el.bottomDeckBody.querySelector('.card-face');
+    const cardFaceArt = el.bottomDeckBody.querySelector('.card-face-art');
+    if (cardFace && cardFaceArt) {
+      attachCardArtwork(cardFace, cardFaceArt, bottomCard, { lazy: true });
+    }
+  }
+
+  // =========================================================================
+  // 四、AI 綜合解讀提示詞生成與一鍵複製（3 種風格模板）
+  // =========================================================================
+  const PROMPT_TEMPLATES = {
+    direct: {
+      intro: '請用「精簡直白」的風格解讀這組塔羅牌：直接講重點、用白話說清楚，不繞圈也不裝神弄鬼。',
+      guide: '請直接說明：1) 目前局勢核心；2) 優勢與盲點；3) 具體可執行的下一步。',
+    },
+    gentle: {
+      intro: '請用「溫柔療癒」的風格解讀這組塔羅牌：先接住我的情緒與壓力，不說教、不批判，最後給我一件最小、今天就能做到的事。',
+      guide: '請溫和回應：1) 先看見我目前的感受；2) 溫柔拆解牌面提醒；3) 給出 1 個最小可行的自我照顧或行動步驟。',
+    },
+    sharp: {
+      intro: '請用「犀利決策」的風格解讀這組塔羅牌：不客套、不給模糊雞湯，直接拆出真實代價、潛在風險、停手條件與未來 7 天的行動清單。',
+      guide: '請條列拆解：1) 選擇背後的代價與風險；2) 該止損或停手的條件；3) 未來 7 天每天或分階段的具體行動。',
+    },
+  };
+
   function updatePromptPreview() {
     if (!state.drawnCards.length) {
       el.aiPromptPreview.value = '';
       return;
     }
 
-    const q = state.question || '（使用者未輸入具體文字問題，請依牌面整體能量給予指引）';
+    const q = state.question || '（未填寫具體問題，請依牌面整體能量解讀）';
+    const tpl = PROMPT_TEMPLATES[state.promptTemplate] || PROMPT_TEMPLATES.direct;
+
     const cardsBlock = state.drawnCards
       .map((entry) => {
         const { card, isReversed, roleLabel, followUp } = entry;
         const posLabel = isReversed ? '逆位' : '正位';
-        const activeText = isReversed ? card.reversed.meaning : card.upright.meaning;
-        const refLabel = isReversed ? '正位對照' : '逆位對照';
-        const refText = isReversed ? card.upright.meaning : card.reversed.meaning;
-        const uprightTags = (card.upright?.tags || []).join('、');
-        const reversedTags = (card.reversed?.tags || []).join('、');
-
-        return [
-          `【${roleLabel}】${card.name}（${card.nameEn}）— ${posLabel}`,
-          entry.cutOrientationLabel ? `- 切牌後位置：${entry.cutOrientationLabel}` : null,
-          followUp ? `- 補抽追問：${followUp}` : null,
-          `- 核心關鍵字：${(card.keywords || []).join('、')}`,
-          card.summary ? `- 牌義簡述：${card.summary}` : null,
-          uprightTags ? `- 正位標籤：${uprightTags}` : null,
-          reversedTags ? `- 逆位標籤：${reversedTags}` : null,
-          `- 本次抽出（${posLabel}）重點：${activeText}`,
-          `- ${refLabel}參考：${refText}`,
-        ]
-          .filter(Boolean)
-          .join('\n');
+        const keywords = (card?.keywords || []).slice(0, 3).join('、') || '無';
+        const summary = card?.summary || '';
+        const parts = [
+          `- ${roleLabel || '抽牌'}｜${card?.name || ''}（${posLabel}）｜關鍵字：${keywords}`,
+          summary ? `  簡述：${summary}` : null,
+          followUp ? `  追問：${followUp}` : null,
+        ];
+        return parts.filter(Boolean).join('\n');
       })
-      .join('\n\n');
+      .join('\n');
 
     el.aiPromptPreview.value = [
-      '你是一位擅長結合「能量流動」與「務實行動建議」的塔羅占卜師。請根據以下占卜紀錄，為我進行深度且溫和清晰的綜合解讀：',
+      tpl.intro,
       '',
-      `■ 我的問題：${q}`,
+      `問題：${q}`,
       '',
-      '■ 抽出的牌卡與正逆位紀錄：',
+      '牌卡紀錄：',
       cardsBlock,
       '',
-      '■ 請協助我從以下角度分析：',
-      '1. 整體局勢與核心能量流動（結合各張牌的關聯性與正逆位狀態）。',
-      '2. 目前我的優勢／順暢之處，以及需要留意的盲點／阻礙。',
-      '3. 具體可執行的下一步行動建議（務實、不空泛）。',
-      '',
-      '■ 注意事項：',
-      '- 請以自我反思與可行選項引導為主，不做宿命論或絕對性的未來預測。',
-      '- 若問題涉及健康醫療、法律訴訟、投資財務決策或心理危機，請溫和提醒我尋求合格專業人員的協助。',
+      tpl.guide,
+      '注意：不講宿命論；若問題涉及醫療、法律、財務或心理危機，請提醒找專業人員。',
     ].join('\n');
   }
 
   function initCopyPromptListener() {
+    if (el.promptTemplateBtns && el.promptTemplateBtns.length) {
+      el.promptTemplateBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.promptTemplate = btn.dataset.template || 'direct';
+          el.promptTemplateBtns.forEach((b) => {
+            const active = b === btn;
+            b.classList.toggle('is-active', active);
+            b.setAttribute('aria-pressed', active ? 'true' : 'false');
+          });
+          updatePromptPreview();
+        });
+      });
+    }
+
     el.copyPromptBtn.addEventListener('click', async () => {
       const text = el.aiPromptPreview.value;
       if (!text) return;
@@ -1638,6 +1961,66 @@
   }
 
   // =========================================================================
+  // 三之三、牌面放大細看 Modal (Lightbox)
+  // =========================================================================
+  function openCardZoomModal(entry) {
+    if (!el.cardZoomModal || !el.zoomCardStage || !entry?.card) return;
+    const { card, isReversed, cutOrientationLabel } = entry;
+
+    el.zoomCardStage.innerHTML = `
+      <div class="card-face ${isReversed ? 'is-reversed' : ''}">
+        <div class="card-face-art">
+          <div class="card-overlay-top"><span class="card-roman">${escapeHtml(card.roman || '')}</span></div>
+          <div class="card-fallback-emblem">${getSuitSvg(card.suit)}</div>
+          <div class="card-overlay-bottom">
+            <span class="card-name-zh">${escapeHtml(card.name || '')}</span>
+            <span class="card-name-en">${escapeHtml(card.nameEn || '')}</span>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const cardFace = el.zoomCardStage.querySelector('.card-face');
+    const cardFaceArt = el.zoomCardStage.querySelector('.card-face-art');
+    if (cardFace && cardFaceArt) attachCardArtwork(cardFace, cardFaceArt, card);
+
+    if (el.zoomModalTitle) {
+      el.zoomModalTitle.textContent = `${card.name || ''}（${card.nameEn || ''}）`;
+    }
+    if (el.zoomOrientationPill) {
+      el.zoomOrientationPill.className = `orientation-pill ${isReversed ? 'reversed' : 'upright'}`;
+      el.zoomOrientationPill.textContent = isReversed ? '逆位' : '正位';
+    }
+    if (el.zoomCutLabel) {
+      el.zoomCutLabel.textContent = cutOrientationLabel || '';
+    }
+
+    el.cardZoomModal.classList.remove('is-hidden');
+  }
+
+  function closeCardZoomModal() {
+    if (!el.cardZoomModal) return;
+    el.cardZoomModal.classList.add('is-hidden');
+  }
+
+  function initZoomModalListeners() {
+    if (!el.cardZoomModal) return;
+    el.cardZoomModal.addEventListener('click', (e) => {
+      if (e.target.closest('[data-close-zoom="true"]') || e.target === el.zoomCloseBtn) {
+        closeCardZoomModal();
+      }
+    });
+    if (el.zoomCloseBtn) {
+      el.zoomCloseBtn.addEventListener('click', closeCardZoomModal);
+    }
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !el.cardZoomModal.classList.contains('is-hidden')) {
+        closeCardZoomModal();
+      }
+    });
+  }
+
+  // =========================================================================
   // 初始化
   // =========================================================================
   function init() {
@@ -1647,6 +2030,7 @@
     initFanListeners();
     initClarifierListeners();
     initCopyPromptListener();
+    initZoomModalListeners();
     updateStartButtonLabel();
   }
 
